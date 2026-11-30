@@ -1,4 +1,4 @@
-// 性能テスト（Vitest の bench。npm run bench。設定は vitest.bench.config.ts）。登録簿の大きさ（エントリ 10・100・1000 件）を変えて、
+// 性能テスト（Vitest の bench。npm run bench）。登録簿の大きさ（エントリ 10・100・1000 件）を変えて、
 // エントリの検査・PR の差分の検査・索引の組み立ての時間を測る。速さでは失敗にしない（実行環境で揺れるため）。
 // 入力は、ここで組み立てる合成のエントリ（どれも検査に通る形）。
 import { readFileSync } from "node:fs";
