@@ -147,3 +147,7 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# テストの質を測るときの出力（npm run mutation）
+reports/
+.stryker-tmp/

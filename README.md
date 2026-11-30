@@ -66,6 +66,8 @@ npm ci
 npm run typecheck
 npm test
 npm run coverage # the tests again, with a coverage table
+npm run mutation # mutation testing (Stryker): how many deliberate bugs the tests notice
+npm run bench    # benchmarks for 10, 100 and 1000 entries
 npm run check    # checks plugins/
 npm run build    # checks plugins/, then writes dist/index.json
 PR_AUTHOR=<login> node src/pr-main.ts <main>/plugins <pr>/plugins   # what the registry check runs
@@ -76,3 +78,6 @@ The rules live in `src/check.ts`, `src/changes.ts` and `src/build.ts`. `src/main
 
 `src/properties.test.ts` uses fast-check: it builds many inputs, including broken ones, and checks rules that must hold for all of them
 (for example, the check never throws on an entry file, whatever it contains). A failing input is shrunk to a small one.
+
+Mutation testing and the benchmarks take longer and their numbers vary between machines, so the `Quality` workflow runs them
+weekly (and on demand) instead of on every pull request. The numbers do not fail the workflow yet; read them in the job summary.
