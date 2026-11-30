@@ -27,6 +27,7 @@ jobs:
       # 依存は lockfile どおりに入れ、install のスクリプトは動かさない
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      # Runs the tests and prints a coverage table (lines, branches and functions the tests ran). A low number does not fail the job
+      - run: npm run coverage
       - name: Check the registry entries
         run: npm run check
