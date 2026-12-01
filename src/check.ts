@@ -39,7 +39,7 @@ export function checkEntries(files: readonly EntryFile[], schema: object): Probl
   return files.flatMap((file) => {
     const json = parseJson(file.text);
     if (!json.ok) return [problem(file.name, `invalid JSON: ${json.message}`)];
-    if (!validate(json.value)) return schemaMessages(validate.errors).map((m) => problem(file.name, m));
+    if (!validate(json.value)) return schemaMessages(validate.errors as ErrorObject[]).map((m) => problem(file.name, m));
     return checkEntry(file.name, json.value as RegistryEntry).map((m) => problem(file.name, m));
   });
 }
@@ -137,14 +137,33 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false; me
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    // JSON.parse が投げるのは SyntaxError だけ
+    return { ok: false, message: (e as SyntaxError).message };
   }
 }
 
-function schemaMessages(errors: ErrorObject[] | null | undefined): string[] {
-  return (errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? "is invalid"}`);
+// Ajv は検査に通らなかったとき、errors に 1 つ以上の誤りを入れ、どれにも message を付ける（allErrors と既定の messages: true）
+function schemaMessages(errors: ErrorObject[]): string[] {
+  return errors.map((e) => `${e.instancePath || "/"} ${e.message}`);
 }
 
 function problem(file: string, message: string): Problem {
   return { file, message };
+}
+
+/**
+ * 読んだファイルを、ファイル名 → エントリの表にする（JSON として読めないものは飛ばす。それは checkEntries が知らせる）。
+ *
+ * 例: `toMap([{ name: "com.example.a.json", text: '{"id":"com.example.a",...}' }])` → `Map { "com.example.a.json" => {...} }`
+ */
+export function toMap(files: readonly EntryFile[]): Map<string, RegistryEntry> {
+  const map = new Map<string, RegistryEntry>();
+  for (const f of files) {
+    try {
+      map.set(f.name, JSON.parse(f.text) as RegistryEntry);
+    } catch {
+      // 形の誤りは checkEntries が知らせる
+    }
+  }
+  return map;
 }
