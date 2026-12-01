@@ -104,11 +104,11 @@ function sameEntry(a: RegistryEntry, b: RegistryEntry): boolean {
 }
 
 function canonical(value: unknown): string {
-  return JSON.stringify(value, (_, v: unknown) =>
-    v !== null && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([x], [y]) => (x < y ? -1 : 1)))
-      : v,
-  );
+  return JSON.stringify(value, (_, v: unknown) => {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+    const object = v as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(object).sort().map((key) => [key, object[key]]));
+  });
 }
 
 /** `https://github.com/<owner>/<name>` を持ち主と名前に分ける（小文字にする）。形が違えば undefined。 */
