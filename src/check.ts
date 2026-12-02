@@ -2,7 +2,7 @@
 // ADR-0004 の安全原則に従い、投稿されたプラグインのコードは取りに行かず、動かさない。
 // ここで見るのは、スキーマ・ファイル名と ID の一致・apiVersion・ライセンスの表記・版の並び・URL の形・持ち主（changes.ts）まで。
 
-import Ajv2020, { type ErrorObject } from "ajv/dist/2020.js";
+import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import { API_VERSION, type RegistryEntry } from "modelith-plugin-sdk";
 import semver from "semver";
 import parseSpdx from "spdx-expression-parse";
@@ -34,8 +34,7 @@ export interface Problem {
  * 例: `[{ name: "com.example.a.json", text: "{" }]` → `[{ file: "com.example.a.json", message: "invalid JSON: ..." }]`
  */
 export function checkEntries(files: readonly EntryFile[], schema: object): Problem[] {
-  const ajv = new Ajv2020.default({ strict: false, logger: false, allErrors: true });
-  const validate = ajv.compile(schema);
+  const validate = compile(schema);
   return files.flatMap((file) => {
     const json = parseJson(file.text);
     if (!json.ok) return [problem(file.name, `invalid JSON: ${json.message}`)];
@@ -131,6 +130,23 @@ export function checkVersions(versions: RegistryEntry["versions"]): string[] {
     messages.push(...checkHttps(`${at}.url`, v.url));
     return messages;
   });
+}
+
+// コンパイルしたスキーマ（スキーマのオブジェクトごとに 1 回だけコンパイルする。コンパイルは検査そのものより何倍も遅い）
+const compiled = new WeakMap<object, ValidateFunction>();
+
+/**
+ * スキーマをコンパイルする（同じオブジェクトなら、前にコンパイルしたものを返す）。
+ *
+ * 例: `compile(schema) === compile(schema)` → `true`
+ */
+function compile(schema: object): ValidateFunction {
+  let validate = compiled.get(schema);
+  if (validate === undefined) {
+    validate = new Ajv2020.default({ strict: false, logger: false, allErrors: true }).compile(schema);
+    compiled.set(schema, validate);
+  }
+  return validate;
 }
 
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false; message: string } {

@@ -107,6 +107,44 @@ describe("checkEntries", () => {
   });
 });
 
+describe("checkEntries のスキーマのコンパイル", () => {
+  /** スキーマを包み、`$schema` を読んだ回数を数える（コンパイルのたびに読む。コンパイル済みの検査は読まない）。 */
+  function counted(original: object): { schema: object; reads: () => number } {
+    let n = 0;
+    const proxy = new Proxy(original, {
+      get(target, key, receiver) {
+        if (key === "$schema") n++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    return { schema: proxy, reads: () => n };
+  }
+
+  it("compiles each schema object once, however many times it checks", () => {
+    // Arrange
+    const c = counted(schema);
+    checkEntries([file(entry())], c.schema);
+    const after = c.reads();
+    // Act
+    const problems = checkEntries([file(entry())], c.schema);
+    // Assert
+    expect(problems).toEqual([]);
+    expect(c.reads()).toBe(after);
+  });
+
+  it("keeps different schema objects apart", () => {
+    // Arrange: name を 3 文字までにした、別のスキーマ
+    const strict = structuredClone(schema) as { properties: { name: Record<string, unknown> } };
+    strict.properties.name = { ...strict.properties.name, maxLength: 3 };
+    // Act
+    const loose = checkEntries([file(entry())], schema);
+    const tight = checkEntries([file(entry())], strict);
+    // Assert
+    expect(loose).toEqual([]);
+    expect(tight).toEqual([{ file: "com.example.fmea-check.json", message: "/name must NOT have more than 3 characters" }]);
+  });
+});
+
 describe("checkFileName", () => {
   it("accepts <id>.json", () => {
     expect(checkFileName("com.example.a.json", "com.example.a")).toEqual([]);
