@@ -50,10 +50,39 @@ describe("checkEntries", () => {
     expect(checkEntries([], schema)).toEqual([]);
   });
 
-  it("reports a file that is not JSON", () => {
+  it("reports a file that is not JSON, with the parser's reason", () => {
+    // Arrange
+    const reason = (() => {
+      try {
+        JSON.parse("{");
+      } catch (e) {
+        return (e as SyntaxError).message;
+      }
+    })();
+    // Act
     const problems = checkEntries([{ name: "com.example.a.json", text: "{" }], schema);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]?.message).toMatch(/^invalid JSON: /);
+    // Assert
+    expect(problems).toEqual([{ file: "com.example.a.json", message: `invalid JSON: ${reason}` }]);
+  });
+
+  it("reports every schema error of a file, not only the first", () => {
+    const { license: _l, pricing: _p, ...noLicenseNoPricing } = entry();
+    const problems = checkEntries([file(noLicenseNoPricing)], schema);
+    expect(problems.map((p) => p.message)).toEqual(["/ must have required property 'license'", "/ must have required property 'pricing'"]);
+  });
+
+  it("names the field of an error inside the entry", () => {
+    const problems = checkEntries([file({ ...entry(), apiVersion: 0 })], schema);
+    expect(problems.map((p) => p.message)).toEqual(["/apiVersion must be string"]);
+  });
+
+  it("runs the checks beyond the schema, naming the field", () => {
+    const problems = checkEntries([file(entry({ repository: "http://github.com/example-inc/modelith-fmea", license: "MIT License" }))], schema);
+    expect(problems.map((p) => p.message)).toEqual([
+      'license "MIT License" is not an SPDX expression (e.g. "MIT", "Apache-2.0", "MIT OR Apache-2.0")',
+      "repository must be an https URL",
+      'repository must be a repository of "example-inc" on GitHub (https://github.com/example-inc/<name>)',
+    ]);
   });
 
   it("reports schema errors and skips the other checks", () => {
@@ -75,6 +104,44 @@ describe("checkEntries", () => {
     expect(checkEntries(files, schema)).toEqual([
       { file: "com.example.another.json", message: 'file name must be "com.example.other.json"' },
     ]);
+  });
+});
+
+describe("checkEntries のスキーマのコンパイル", () => {
+  /** スキーマを包み、`$schema` を読んだ回数を数える（コンパイルのたびに読む。コンパイル済みの検査は読まない）。 */
+  function counted(original: object): { schema: object; reads: () => number } {
+    let n = 0;
+    const proxy = new Proxy(original, {
+      get(target, key, receiver) {
+        if (key === "$schema") n++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    return { schema: proxy, reads: () => n };
+  }
+
+  it("compiles each schema object once, however many times it checks", () => {
+    // Arrange
+    const c = counted(schema);
+    checkEntries([file(entry())], c.schema);
+    const after = c.reads();
+    // Act
+    const problems = checkEntries([file(entry())], c.schema);
+    // Assert
+    expect(problems).toEqual([]);
+    expect(c.reads()).toBe(after);
+  });
+
+  it("keeps different schema objects apart", () => {
+    // Arrange: name を 3 文字までにした、別のスキーマ
+    const strict = structuredClone(schema) as { properties: { name: Record<string, unknown> } };
+    strict.properties.name = { ...strict.properties.name, maxLength: 3 };
+    // Act
+    const loose = checkEntries([file(entry())], schema);
+    const tight = checkEntries([file(entry())], strict);
+    // Assert
+    expect(loose).toEqual([]);
+    expect(tight).toEqual([{ file: "com.example.fmea-check.json", message: "/name must NOT have more than 3 characters" }]);
   });
 });
 

@@ -18,7 +18,8 @@ export interface RegistryIndex {
  * 例: `buildIndex([{ id: "com.b", ... }, { id: "com.a", ... }])` → `{ plugins: [{ id: "com.a", ... }, { id: "com.b", ... }] }`
  */
 export function buildIndex(entries: readonly RegistryEntry[]): RegistryIndex {
-  const plugins = [...entries].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // ID は検査で重ならないので、等しい場合は考えなくてよい
+  const plugins = [...entries].sort((a, b) => (a.id < b.id ? -1 : 1));
   return { plugins };
 }
 

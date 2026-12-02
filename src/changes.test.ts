@@ -42,9 +42,24 @@ describe("checkOwnership", () => {
     ["another owner", "https://github.com/mallory/modelith-fmea"],
     ["another host", "https://gitlab.com/example-inc/modelith-fmea"],
     ["a sub-path", "https://github.com/example-inc/modelith-fmea/tree/main"],
+    ["another site that ends with a GitHub URL", "https://evil.example/https://github.com/example-inc/modelith-fmea"],
   ])("rejects a repository on %s", (_: string, repository: string) => {
-    expect(checkOwnership(entry({ repository }))).toHaveLength(1);
+    expect(checkOwnership(entry({ repository }))).toEqual([
+      'repository must be a repository of "example-inc" on GitHub (https://github.com/example-inc/<name>)',
+    ]);
   });
+
+  it("names the publisher as written in the entry when the owner differs", () => {
+    const e = entry({ publisher: { name: "Example Inc.", github: "Example-Inc" }, repository: "https://github.com/mallory/x" });
+    expect(checkOwnership(e)).toEqual(['repository must be a repository of "Example-Inc" on GitHub (https://github.com/Example-Inc/<name>)']);
+  });
+
+  it.each(["https://github.com/example-inc/modelith-fmea.git", "https://github.com/example-inc/modelith-fmea/"])(
+    "reads the repository %s without its .git or final slash",
+    (repository) => {
+      expect(checkOwnership(entry({ repository }))).toEqual([]);
+    },
+  );
 
   it.each([
     ["another repository", "https://github.com/example-inc/other/releases/download/v0.1.0/plugin.zip"],
@@ -57,7 +72,9 @@ describe("checkOwnership", () => {
     // Act
     const messages = checkOwnership(e);
     // Assert
-    expect(messages).toEqual([expect.stringMatching(/^versions\[0\]\.url must be a release file of /)]);
+    expect(messages).toEqual([
+      `versions[0].url must be a release file of https://github.com/example-inc/modelith-fmea (${RELEASES}/...)`,
+    ]);
   });
 });
 
@@ -81,7 +98,12 @@ describe("checkChanges", () => {
 
     it("rejects it from someone else", () => {
       expect(checkChanges(map(), map(entry()), byOther)).toEqual([
-        { file: FILE, message: expect.stringMatching(/^only "example-inc" can add or change this entry/) },
+        {
+          file: FILE,
+          message:
+            'only "example-inc" can add or change this entry (this pull request is by "mallory"); ' +
+            `for an organization, a maintainer adds the label "${VERIFIED_LABEL}"`,
+        },
       ]);
     });
 

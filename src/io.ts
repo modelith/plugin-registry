@@ -2,7 +2,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { EntryFile } from "./check.ts";
 
 /**
@@ -14,10 +14,12 @@ import type { EntryFile } from "./check.ts";
  * 例: `readEntries("plugins")` → `[{ name: "com.example.a.json", text: "{...}" }]`
  */
 export function readEntries(dir: string): EntryFile[] {
-  return readdirSync(dir)
+  // 相対パスは process.cwd() から解く（resolve が呼ぶ。テストは作業フォルダを変えずに、これを差し替える）
+  const path = resolve(dir);
+  return readdirSync(path)
     .filter((name) => name.endsWith(".json"))
     .sort()
-    .map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
+    .map((name) => ({ name, text: readFileSync(join(path, name), "utf8") }));
 }
 
 /**
