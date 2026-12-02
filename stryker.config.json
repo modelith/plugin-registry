@@ -4,7 +4,8 @@
   "mutate": [
     "src/**/*.ts",
     "!src/**/*.test.ts",
-    "!src/**/*.bench.ts"
+    "!src/**/*.bench.ts",
+    "!src/**/*.fuzz.ts"
   ],
   "coverageAnalysis": "perTest",
   "ignoreStatic": true,

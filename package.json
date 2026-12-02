@@ -11,7 +11,8 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "mutation": "stryker run",
-    "bench": "vitest bench --run --reporter=verbose"
+    "bench": "vitest bench --run --reporter=verbose",
+    "fuzz": "node fuzz/run.mjs"
   },
   "dependencies": {
     "ajv": "^8.20.0",
@@ -20,6 +21,7 @@
     "spdx-expression-parse": "^5.0.0"
   },
   "devDependencies": {
+    "@jazzer.js/core": "^4.0.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^26.6.10",
@@ -29,5 +31,8 @@
     "fast-check": "^4.11.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "tar": "^8.0.5"
   }
 }
