@@ -59,6 +59,11 @@ files of the pull request. It checks that:
 
 Every pull request also needs a maintainer's review (`.github/CODEOWNERS`).
 
+Maintainers' changes made with Claude Code are opened by the `Modelith Claude` App through the `Claude pull request`
+workflow (see [modelith/.github](https://github.com/modelith/.github/blob/main/docs/claude-pull-requests.md)), so a
+maintainer can review them. The App is not a publisher: such a pull request that adds or changes an entry needs
+`publisher-verified`.
+
 ## Development
 
 ```sh
