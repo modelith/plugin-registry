@@ -1,0 +1,13 @@
+{
+  "id": "com.example.fmea-check",
+  "name": "FMEA trace check",
+  "publisher": { "name": "Example Inc.", "github": "example-inc" },
+  "repository": "https://github.com/example-inc/modelith-fmea",
+  "apiVersion": "0",
+  "runtime": "rules",
+  "license": "MIT OR Apache-2.0",
+  "pricing": "free",
+  "versions": [
+    { "version": "0.1.0", "url": "https://github.com/example-inc/modelith-fmea/releases/download/v0.1.0/plugin.zip", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+  ]
+}

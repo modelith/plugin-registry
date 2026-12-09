@@ -2,7 +2,7 @@
 // ADR-0004 の安全原則に従い、投稿されたプラグインのコードは取りに行かず、動かさない。
 // ここで見るのは、スキーマ・ファイル名と ID の一致・apiVersion・ライセンスの表記・版の並び・URL の形・持ち主（changes.ts）まで。
 
-import Ajv2020, { type ErrorObject } from "ajv/dist/2020.js";
+import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import { API_VERSION, type RegistryEntry } from "modelith-plugin-sdk";
 import semver from "semver";
 import parseSpdx from "spdx-expression-parse";
@@ -34,12 +34,11 @@ export interface Problem {
  * 例: `[{ name: "com.example.a.json", text: "{" }]` → `[{ file: "com.example.a.json", message: "invalid JSON: ..." }]`
  */
 export function checkEntries(files: readonly EntryFile[], schema: object): Problem[] {
-  const ajv = new Ajv2020.default({ strict: false, logger: false, allErrors: true });
-  const validate = ajv.compile(schema);
+  const validate = compile(schema);
   return files.flatMap((file) => {
     const json = parseJson(file.text);
     if (!json.ok) return [problem(file.name, `invalid JSON: ${json.message}`)];
-    if (!validate(json.value)) return schemaMessages(validate.errors).map((m) => problem(file.name, m));
+    if (!validate(json.value)) return schemaMessages(validate.errors as ErrorObject[]).map((m) => problem(file.name, m));
     return checkEntry(file.name, json.value as RegistryEntry).map((m) => problem(file.name, m));
   });
 }
@@ -133,18 +132,54 @@ export function checkVersions(versions: RegistryEntry["versions"]): string[] {
   });
 }
 
+// コンパイルしたスキーマ（スキーマのオブジェクトごとに 1 回だけコンパイルする。コンパイルは検査そのものより何倍も遅い）
+const compiled = new WeakMap<object, ValidateFunction>();
+
+/**
+ * スキーマをコンパイルする（同じオブジェクトなら、前にコンパイルしたものを返す）。
+ *
+ * 例: `compile(schema) === compile(schema)` → `true`
+ */
+function compile(schema: object): ValidateFunction {
+  let validate = compiled.get(schema);
+  if (validate === undefined) {
+    validate = new Ajv2020.default({ strict: false, logger: false, allErrors: true }).compile(schema);
+    compiled.set(schema, validate);
+  }
+  return validate;
+}
+
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false; message: string } {
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    // JSON.parse が投げるのは SyntaxError だけ
+    return { ok: false, message: (e as SyntaxError).message };
   }
 }
 
-function schemaMessages(errors: ErrorObject[] | null | undefined): string[] {
-  return (errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? "is invalid"}`);
+// Ajv は検査に通らなかったとき、errors に 1 つ以上の誤りを入れ、どれにも message を付ける（allErrors と既定の messages: true）
+function schemaMessages(errors: ErrorObject[]): string[] {
+  return errors.map((e) => `${e.instancePath || "/"} ${e.message}`);
 }
 
 function problem(file: string, message: string): Problem {
   return { file, message };
+}
+
+/**
+ * 読んだファイルを、ファイル名 → エントリの表にする（JSON として読めないものは飛ばす。それは checkEntries が知らせる）。
+ *
+ * 例: `toMap([{ name: "com.example.a.json", text: '{"id":"com.example.a",...}' }])` → `Map { "com.example.a.json" => {...} }`
+ */
+export function toMap(files: readonly EntryFile[]): Map<string, RegistryEntry> {
+  const map = new Map<string, RegistryEntry>();
+  for (const f of files) {
+    try {
+      map.set(f.name, JSON.parse(f.text) as RegistryEntry);
+    } catch {
+      // 形の誤りは checkEntries が知らせる
+    }
+  }
+  return map;
 }

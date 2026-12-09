@@ -65,6 +65,10 @@ Every pull request also needs a maintainer's review (`.github/CODEOWNERS`).
 npm ci
 npm run typecheck
 npm test
+npm run coverage # the tests again, with a coverage table
+npm run mutation # mutation testing (Stryker): how many deliberate bugs the tests notice
+npm run bench    # benchmarks for 10, 100 and 1000 entries
+npm run fuzz -- [<seconds>] [<target>...]   # fuzzing (Jazzer.js), 60 seconds per target by default
 npm run check    # checks plugins/
 npm run build    # checks plugins/, then writes dist/index.json
 PR_AUTHOR=<login> node src/pr-main.ts <main>/plugins <pr>/plugins   # what the registry check runs
@@ -72,3 +76,16 @@ PR_AUTHOR=<login> node src/pr-main.ts <main>/plugins <pr>/plugins   # what the r
 
 The rules live in `src/check.ts`, `src/changes.ts` and `src/build.ts`. `src/main.ts`, `src/build-main.ts`,
 `src/pr-main.ts` and `src/io.ts` only read and write files.
+
+`src/properties.test.ts` uses fast-check: it builds many inputs, including broken ones, and checks rules that must hold for all of them
+(for example, the check never throws on an entry file, whatever it contains). A failing input is shrunk to a small one.
+
+`src/*.fuzz.ts` are fuzz targets. `fuzz/run.mjs` compiles the TypeScript to `reports/fuzz/js/` and runs each target with
+Jazzer.js, which changes the input while watching which code it reaches (coverage-guided fuzzing). The `check` target feeds any
+text to the check as an entry file: the check must not throw, and an entry that passes must survive the index and the change check
+unchanged. Seeds are `fuzz/<target>/seed-*`. An input that breaks a target is written to `reports/fuzz/artifacts/<target>/`;
+after the fix, add it as a test or a seed.
+
+Mutation testing, the benchmarks and fuzzing take longer and their numbers vary between machines, so the `Quality` workflow runs them
+weekly (and on demand) instead of on every pull request. The numbers do not fail the workflow yet; read them in the job summary.
+Fuzzing is the exception: an input that breaks a target fails the workflow, because it is a defect.

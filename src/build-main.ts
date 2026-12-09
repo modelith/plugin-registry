@@ -2,7 +2,7 @@
 // 先に検査を通し、問題があれば何も書かずに終了コード 1。通れば `<出力先>/index.json` を書く。
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { RegistryEntry } from "modelith-plugin-sdk";
 import { buildIndex, serializeIndex } from "./build.ts";
 import { checkEntries } from "./check.ts";
@@ -17,7 +17,8 @@ if (problems.length > 0) {
   process.exitCode = 1;
 } else {
   const index = buildIndex(files.map((f) => JSON.parse(f.text) as RegistryEntry));
-  mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, "index.json"), serializeIndex(index));
+  // 相対パスは process.cwd() から解く（io.ts の readEntries と同じ）
+  mkdirSync(resolve(out), { recursive: true });
+  writeFileSync(resolve(out, "index.json"), serializeIndex(index));
   console.log(`${join(out, "index.json")}: ${index.plugins.length} plugins`);
 }

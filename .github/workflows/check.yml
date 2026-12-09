@@ -27,6 +27,7 @@ jobs:
       # 依存は lockfile どおりに入れ、install のスクリプトは動かさない
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      # テストを動かし、通った行・分岐・関数の割合（カバレッジ）を表にして出す。割合では失敗にしない
+      - run: npm run coverage
       - name: Check the registry entries
         run: npm run check
