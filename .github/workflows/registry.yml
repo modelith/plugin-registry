@@ -1,33 +1,90 @@
 # PR が登録簿をどう書き換えるかを、main の検査で確かめる（公開済みの版は変えない・書き換えるのは持ち主だけ）。
 #
-# pull_request_target なので、このワークフローと検査のコードは main のものが動く。PR の側はデータとして
-# `pr/` に取り出すだけで、その中のコードや npm のスクリプトは動かさない。トークンは読み取りだけ。
+# 2 段の検査の 2 段目（modelith/.github の docs/actions-security.md の B）。
+# - 1 段目（registry-collect.yml、pull_request、権限なし）が残した PR の番号を読む。番号は信用せず、
+#   API で PR を取り直し、その後のコミットが 1 段目の実行のコミットと同じときだけ検査する。
+# - workflow_run なので、このワークフローと検査のコードは main のものが動く。PR の側はデータとして
+#   `pr/` に取り出すだけで、その中のコードや npm のスクリプトは動かさない。
+# - 結果は、検査専用の GitHub App が PR のコミットに状態 `registry/changes` として書く。main のルールセットは
+#   その App の `registry/changes` を必須にする（同じ名前のジョブを足して緑にする手を防ぐ）。
+#   App の権限は Commit statuses の読み書きだけ。トークンは検査が終わってから作り、書く手順にだけ渡す。
+# - 試すときは、Actions から PR の番号を渡して手で起動する（そのときの PR の後のコミットを検査する）。
 name: registry
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_run:
+    workflows: [registry-collect]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR の番号"
+        required: true
+        type: string
 
 concurrency:
-  group: registry-${{ github.event.pull_request.number }}
+  group: registry-${{ github.event.workflow_run.head_sha || inputs.pr }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  actions: read        # 1 段目の成果物を読む
+  pull-requests: read  # PR の作者・ラベル・後のコミットを読む
+
+env:
+  STATUS_CONTEXT: registry/changes
 
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then
+            number=$INPUT_PR
+          else
+            url=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" \
+              --jq '[.artifacts[] | select(.name == "registry-pr")][0].archive_download_url // ""')
+            if [ -z "$url" ]; then echo "::error::The first stage left no pull request number."; exit 1; fi
+            mkdir -p "$RUNNER_TEMP/collect"
+            gh api "$url" > "$RUNNER_TEMP/collect/a.zip"
+            number=$(unzip -p "$RUNNER_TEMP/collect/a.zip" number | head -c 20 | tr -d '\n')
+          fi
+          case "$number" in
+            ''|*[!0-9]*) echo "::error::Not a pull request number."; exit 1 ;;
+          esac
+          gh api "repos/$REPO/pulls/$number" > "$RUNNER_TEMP/pr.json"
+          head=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")
+          base=$(jq -r .base.ref "$RUNNER_TEMP/pr.json")
+          if [ "$EVENT" != workflow_dispatch ] && [ "$head" != "$RUN_SHA" ]; then
+            echo "::error::Pull request #$number is not at the commit the first stage ran on."; exit 1
+          fi
+          if [ "$base" != main ]; then echo "::error::Pull request #$number does not target main."; exit 1; fi
+          {
+            echo "number=$number"
+            echo "head=$head"
+            echo "author=$(jq -r .user.login "$RUNNER_TEMP/pr.json")"
+            echo "labels=$(jq -c '[.labels[].name]' "$RUNNER_TEMP/pr.json")"
+          } >> "$GITHUB_OUTPUT"
       # main（信用するコード）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: main
           persist-credentials: false
       # PR の後の中身（データとして読むだけ）
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ steps.pr.outputs.head }}
           path: pr
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -36,7 +93,34 @@ jobs:
           check-latest: true
       - run: npm ci --ignore-scripts
       - name: Check how the pull request changes the registry
+        id: check
         run: node src/pr-main.ts plugins pr/plugins
         env:
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_AUTHOR: ${{ steps.pr.outputs.author }}
+          PR_LABELS: ${{ steps.pr.outputs.labels }}
+
+      # ここから下は、検査が終わってから動く。PR の中身は使わない
+      - name: Create an App token
+        id: token
+        if: always() && steps.pr.outputs.head != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.REGISTRY_CHECK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REGISTRY_CHECK_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Report the result on the pull request
+        if: always() && steps.token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.pr.outputs.head }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" = success ]; then
+            state=success; description="The registry changes follow the rules."
+          else
+            state=failure; description="See the run for the problems."
+          fi
+          gh api "repos/$REPO/statuses/$SHA" -f state="$state" -f context="$STATUS_CONTEXT" \
+            -f description="$description" -f target_url="$RUN_URL" > /dev/null
