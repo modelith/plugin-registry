@@ -49,8 +49,10 @@ Each pull request runs `npm run check`. It never downloads or runs your plugin's
 - every version is SemVer and listed once, and every URL is `https`
 - `repository` is a GitHub repository of `publisher.github`, and every download is a release file of that repository
 
-The `registry` check also compares the pull request with `main`. It runs the checker from `main` and only reads the
-files of the pull request. It checks that:
+The `registry/changes` check also compares the pull request with `main`. It runs the checker from `main` and only reads
+the files of the pull request. It runs in two stages: `registry-collect` (on the pull request, with no permissions) only
+records the pull request number, and `registry` (from `main`) reads the pull request again, runs the checker, and a
+dedicated GitHub App sets the result as a commit status. It checks that:
 
 - the pull request is opened by `publisher.github` (or carries `publisher-verified`)
 - `publisher.github` of an existing entry does not change
