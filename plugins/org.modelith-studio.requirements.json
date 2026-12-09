@@ -1,0 +1,20 @@
+{
+  "id": "org.modelith-studio.requirements",
+  "name": "要求のトレーサビリティ",
+  "publisher": {
+    "name": "Modelith",
+    "github": "modelith"
+  },
+  "repository": "https://github.com/modelith/plugins",
+  "apiVersion": "0",
+  "runtime": "rules",
+  "license": "MIT",
+  "pricing": "free",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/modelith/plugins/releases/download/requirements-v0.1.0/plugin.zip",
+      "sha256": "c7344683c91b7c53b5ec5317221a5ccd96112c620534c9052f09453bb4083e57"
+    }
+  ]
+}
