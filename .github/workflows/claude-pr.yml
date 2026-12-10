@@ -33,7 +33,7 @@ permissions: {}
 
 jobs:
   open:
-    uses: modelith/.github/.github/workflows/claude-pr.yml@main
+    uses: modelith/.github/.github/workflows/claude-pr.yml@main  # zizmor: ignore[unpinned-uses] org reusable workflow, main is protected (policy E)
     with:
       head: ${{ inputs.head }}
       base: ${{ inputs.base }}

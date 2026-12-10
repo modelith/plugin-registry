@@ -12,7 +12,7 @@
 name: registry
 
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] judge stage of policy B: runs main's code, reads the PR only as data
     workflows: [registry-collect]
     types: [completed]
   workflow_dispatch:

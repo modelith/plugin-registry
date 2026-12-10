@@ -1,0 +1,16 @@
+name: Lint
+
+# Checks the workflows against the organization's Actions security policy
+# (modelith/.github docs/actions-security.md, rule H).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  workflows:
+    permissions:
+      contents: read
+    uses: modelith/.github/.github/workflows/workflow-lint.yml@main  # zizmor: ignore[unpinned-uses] org reusable workflow, main is protected (policy E)
